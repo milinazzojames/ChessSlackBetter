@@ -15,6 +15,7 @@ public static class ActionIds
     public const string Roll = "chess_roll";
     public const string CancelRoll = "chess_cancel_roll";
     public const string Veto = "chess_veto";
+    public const string OpenBoard = "chess_open_board";
 }
 
 public sealed record SlackContent(string Text, JsonArray Blocks);
@@ -37,6 +38,7 @@ public static partial class Messages
         • `@ChessBetterBot abort` — cancel before both players have moved
         • `@ChessBetterBot undo` — take back your last move before your opponent replies (once per player, normal chess only)
         • `@ChessBetterBot board` — show the board again · `@ChessBetterBot pgn` — export / analyse
+        • *Open board* (button under the board) — your own drag-and-drop board in the browser, with move history
 
         *ChessDiceRoll* :game_die:
         • `@ChessBetterBot diceroll @someone` (or `gambit @someone`) — normal chess, plus gambles
@@ -186,9 +188,17 @@ public static partial class Messages
         var blocks = new JsonArray { Section(header) };
         blocks.Add(BoardBlock(game, position.SideToMove, publicBaseUrl, style));
         blocks.Add(Context(MaterialText(record, position)));
-        blocks.Add(Actions(
+        var actions = new List<JsonObject>
+        {
             Button("Offer draw", ActionIds.OfferDraw),
-            Button("Resign", ActionIds.Resign, style: "danger", confirm: ("Resign?", "Are you sure you want to resign this game?", "Resign"))));
+            Button("Resign", ActionIds.Resign, style: "danger", confirm: ("Resign?", "Are you sure you want to resign this game?", "Resign")),
+        };
+        if (!string.IsNullOrWhiteSpace(publicBaseUrl))
+        {
+            actions.Insert(0, Button(":chess_pawn: Open board", ActionIds.OpenBoard));
+        }
+
+        blocks.Add(Actions(actions.ToArray()));
         if (record.Mode == GameMode.DiceRoll)
         {
             var dice = record.Dice;
@@ -289,10 +299,22 @@ public static partial class Messages
                 blocks.Add(section);
             }
 
-            blocks.Add(Actions(LinkButton(":mag: Analyze on lichess", analysisUrl)));
+            blocks.Add(string.IsNullOrWhiteSpace(publicBaseUrl)
+                ? Actions(LinkButton(":mag: Analyze on lichess", analysisUrl))
+                : Actions(LinkButton(":mag: Analyze on lichess", analysisUrl), Button(":rewind: Replay", ActionIds.OpenBoard)));
         }
 
         return new SlackContent($"{description} {game.ResultString}", blocks);
+    }
+
+    /// <summary>The private message with someone's own web board link.</summary>
+    public static SlackContent BoardLink(string url, bool canMove)
+    {
+        var text = canMove
+            ? ":chess_pawn: Your board: drag pieces to move, and step back and forth through the game. " +
+              "The link is yours alone (it moves for you), so don't share it. Keep the tab open; it follows the game."
+            : ":chess_pawn: Watch or replay the game: step back and forth through the moves.";
+        return new SlackContent(text, [Section(text), Actions(LinkButton("Open board", url))]);
     }
 
     public static SlackContent DrawOffer(string offeredBy, string offeredTo)

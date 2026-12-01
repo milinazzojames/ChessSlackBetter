@@ -333,6 +333,52 @@ public class ChessBotServiceTests
         Assert.Contains("r n b q k b n r", blocks);
     }
 
+    [Fact]
+    public async Task Open_board_sends_each_person_their_own_link_privately()
+    {
+        var thread = await StartGame();
+        Assert.Contains("chess_open_board", _slack.Posted[^1].Blocks!.ToJsonString());
+
+        await Click(Alice, ActionIds.OpenBoard, thread);
+        await Click(Carol, ActionIds.OpenBoard, thread);
+
+        Assert.Equal(2, _slack.Ephemeral.Count);
+        Link(_slack.Ephemeral[0], Alice, new Web.BoardLink(Channel, thread, Alice));
+        Link(_slack.Ephemeral[1], Carol, new Web.BoardLink(Channel, thread, null));
+
+        static void Link((string Channel, string User, string? ThreadTs, string Text, System.Text.Json.Nodes.JsonArray? Blocks) message, string user, Web.BoardLink expected)
+        {
+            Assert.Equal(user, message.User);
+            var url = message.Blocks!.ToJsonString().Split("https://chess.example.com/play/")[1].Split('"')[0];
+            Assert.Equal(expected, Web.BoardLinks.Read("", url));
+        }
+    }
+
+    [Fact]
+    public async Task Web_moves_are_played_and_posted_like_typed_ones()
+    {
+        var thread = await StartGame();
+        var posted = _slack.Posted.Count;
+
+        var result = await WebMove(Alice, "e2e4", 0, thread);
+        Assert.Null(result.Error);
+        Assert.StartsWith("rnbqkbnr/pppppppp/8/8/4P3/", result.Fen);
+        Assert.Equal(["e2e4"], (await _games.GetAsync(Channel, thread))!.Moves);
+        Assert.True(_slack.Posted.Count > posted);
+
+        Assert.Equal("It's not your turn — waiting on ubob.", (await WebMove(Alice, "d2d4", 1, thread)).Error);
+        Assert.Contains("moved on", (await WebMove(Bob, "e7e5", 0, thread)).Error);
+        Assert.Equal("e8e6 isn't a legal move here.", (await WebMove(Bob, "e8e6", 1, thread)).Error);
+        Assert.Equal(["e2e4"], (await _games.GetAsync(Channel, thread))!.Moves);
+    }
+
+    private async Task<Web.WebMoveResult> WebMove(string user, string uci, int ply, string thread)
+    {
+        Web.WebMoveResult? result = null;
+        await _bot.WebMoveAsync(Channel, thread, user, uci, ply, r => result ??= r);
+        return result!;
+    }
+
     private async Task<string> StartChallenge()
     {
         await Mention(Alice, $"challenge <@{Bob}> white");

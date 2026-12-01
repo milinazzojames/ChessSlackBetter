@@ -20,6 +20,22 @@ public class EditTests
     }
 
     [Fact]
+    public void History_has_the_position_after_every_turn_including_rule_edits()
+    {
+        var game = new Game();
+        game.TryPlay("e4", out _, out _);
+        game.TryApplyEdits(Edits("e4=-"), out _);
+        Assert.True(game.TryApplyAfterTurn(Edits("a3=P"), out var error), error);
+
+        Assert.Equal(3, game.History.Count);
+        Assert.Equal(Position.StartFen, game.History[0].ToFen());
+        Assert.Equal(PieceType.Pawn, game.History[1][Square.Parse("e4")].Type);
+        Assert.Equal(game.Current, game.History[2]);
+        Assert.True(game.History[2][Square.Parse("a3")].Type == PieceType.Pawn && game.History[2][Square.Parse("e4")].IsEmpty);
+        Assert.Equal(game.Current.ToFen(), Game.Replay(game.Moves.Select(m => m.ToToken())).History[^1].ToFen());
+    }
+
+    [Fact]
     public void Dice_games_replay_from_tokens()
     {
         var game = new Game();

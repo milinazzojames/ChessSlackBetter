@@ -26,6 +26,9 @@ public interface ISlackApi
     /// </summary>
     Task PostReplyAsync(string channel, string user, string? threadTs, string text, CancellationToken ct = default);
 
+    /// <summary>A message only <paramref name="user"/> can see, e.g. their private web board link.</summary>
+    Task PostEphemeralAsync(string channel, string user, string? threadTs, string text, JsonArray? blocks, CancellationToken ct = default);
+
     Task<string> GetBotUserIdAsync(CancellationToken ct = default);
 
     Task<string?> GetPermalinkAsync(string channel, string ts, CancellationToken ct = default);
@@ -75,6 +78,19 @@ public sealed class SlackApiClient(HttpClient http, IOptions<SlackOptions> optio
 
     public Task PostReplyAsync(string channel, string user, string? threadTs, string text, CancellationToken ct = default) =>
         PostMessageAsync(new SlackMessage(channel, $"<@{user}> {text}", ThreadTs: threadTs), ct);
+
+    public Task PostEphemeralAsync(string channel, string user, string? threadTs, string text, JsonArray? blocks, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["channel"] = channel,
+            ["user"] = user,
+            ["text"] = text,
+        };
+        if (blocks is not null) body["blocks"] = blocks.DeepClone();
+        if (threadTs is not null) body["thread_ts"] = threadTs;
+        return CallAsync("chat.postEphemeral", body, ct);
+    }
 
     public async Task<string> GetBotUserIdAsync(CancellationToken ct = default)
     {

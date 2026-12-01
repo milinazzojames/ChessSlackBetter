@@ -57,6 +57,7 @@ public sealed class Game
 {
     private readonly List<PlayedMove> _moves = [];
     private readonly List<string> _repetitionKeys = [];
+    private readonly List<Position> _history = [];
 
     /// <param name="start">Defaults to the standard starting position; Chess960 games pass theirs.</param>
     public Game(Position? start = null)
@@ -64,6 +65,7 @@ public sealed class Game
         Start = start ?? Position.Start;
         Current = Start;
         _repetitionKeys.Add(Current.RepetitionKey());
+        _history.Add(Current);
     }
 
     public Position Start { get; }
@@ -71,6 +73,12 @@ public sealed class Game
     public Position Current { get; private set; }
 
     public IReadOnlyList<PlayedMove> Moves => _moves;
+
+    /// <summary>
+    /// The position before any move (index 0) and after each turn (index n is after <c>Moves[n - 1]</c>), including
+    /// any edits passive rules made after that turn.
+    /// </summary>
+    public IReadOnlyList<Position> History => _history;
 
     public PlayedMove? LastMove => _moves.Count == 0 ? null : _moves[^1];
 
@@ -155,6 +163,7 @@ public sealed class Game
         _moves[^1] = last with { After = [.. last.After ?? [], .. edits] };
         Current = Current.WithEdits(edits, passTurn: false);
         _repetitionKeys[^1] = Current.RepetitionKey();
+        _history[^1] = Current;
         DetectAutomaticEnd();
         return true;
     }
@@ -229,6 +238,7 @@ public sealed class Game
         _moves.Add(new PlayedMove(default, "{" + string.Join(' ', edits.Select(e => e.ToString()).Prepend("dice")) + "}", edits));
         Current = Current.WithEdits(edits);
         _repetitionKeys.Add(Current.RepetitionKey());
+        _history.Add(Current);
         DetectAutomaticEnd();
         return true;
     }
@@ -251,6 +261,7 @@ public sealed class Game
         _moves.Add(played);
         Current = Current.Apply(move);
         _repetitionKeys.Add(Current.RepetitionKey());
+        _history.Add(Current);
         DetectAutomaticEnd();
         return true;
     }

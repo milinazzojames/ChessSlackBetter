@@ -195,6 +195,9 @@ public sealed partial class ChessBotService(
             case ActionIds.Veto:
                 await VetoAsync(record, action.UserId, reply, ct);
                 break;
+            case ActionIds.OpenBoard:
+                await OpenBoardAsync(record, action.UserId, ct);
+                break;
         }
     }
 
@@ -402,7 +405,58 @@ public sealed partial class ChessBotService(
         await UpdateCardAsync(record, null, ct);
     }
 
-    private async Task MoveAsync(GameRecord record, string userId, string input, Func<string, Task> reply, CancellationToken ct)
+    /// <summary>
+    /// A move from the web board. <paramref name="done"/> gets the error, or the position once the move is accepted;
+    /// the rest (rules, the Slack board, game over) happens after. <paramref name="ply"/> is how many turns the page
+    /// had seen, so a move made on an out-of-date board is refused rather than played into a different position.
+    /// </summary>
+    public async Task WebMoveAsync(string channelId, string threadTs, string userId, string uci, int ply, Action<Web.WebMoveResult> done, CancellationToken ct = default)
+    {
+        var record = await games.GetAsync(channelId, threadTs, ct);
+        if (record is null)
+        {
+            done(new Web.WebMoveResult("This game doesn't exist any more.", null));
+            return;
+        }
+
+        if (record.Moves.Count != ply)
+        {
+            done(new Web.WebMoveResult("The game has moved on since this board was drawn. Try again on the updated board.", null));
+            return;
+        }
+
+        await MoveAsync(record, userId, uci, async text => done(new Web.WebMoveResult(await PlainTextAsync(text, ct), null)), ct,
+            game => done(new Web.WebMoveResult(null, game.Current.ToFen())));
+    }
+
+    /// <summary>Slack mentions and formatting turned into plain text, for the web board.</summary>
+    private async Task<string> PlainTextAsync(string mrkdwn, CancellationToken ct)
+    {
+        var text = mrkdwn;
+        foreach (System.Text.RegularExpressions.Match mention in System.Text.RegularExpressions.Regex.Matches(mrkdwn, @"<@(\w+)>"))
+        {
+            text = text.Replace(mention.Value, await slack.GetUserNameAsync(mention.Groups[1].Value, ct));
+        }
+
+        return text.Replace("`", "").Replace("*", "");
+    }
+
+    /// <summary>Sends the player (or a watcher) their own link to the web board, in a message only they can see.</summary>
+    private async Task OpenBoardAsync(GameRecord record, string userId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(Options.PublicBaseUrl))
+        {
+            return;
+        }
+
+        var player = record.IsPlayer(userId) && record.State == GameState.Active;
+        var url = Web.BoardLinks.Url(Options.PublicBaseUrl, Options.LinkSecret,
+            new Web.BoardLink(record.ChannelId, record.ThreadTs, record.IsPlayer(userId) ? userId : null));
+        var content = Messages.BoardLink(url, player);
+        await slack.PostEphemeralAsync(record.ChannelId, userId, record.ThreadTs, content.Text, content.Blocks, ct);
+    }
+
+    private async Task MoveAsync(GameRecord record, string userId, string input, Func<string, Task> reply, CancellationToken ct, Action<Game>? onPlayed = null)
     {
         if (!await EnsureActivePlayerAsync(record, userId, reply))
         {
@@ -428,6 +482,8 @@ public sealed partial class ChessBotService(
             await reply(error);
             return;
         }
+
+        onPlayed?.Invoke(game);
 
         // Moving instead of rolling withdraws a waiting gamble.
         if (record.Dice.Pending is { } pending)

@@ -5,6 +5,7 @@ using ChessSlackBetter.Bot.Quotes;
 using ChessSlackBetter.Bot.Rendering;
 using ChessSlackBetter.Bot.Slack;
 using ChessSlackBetter.Bot.Users;
+using ChessSlackBetter.Bot.Web;
 using ChessSlackBetter.Chess;
 using ChessSlackBetter.Chess.ThreePlayer;
 
@@ -12,6 +13,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<SlackOptions>(builder.Configuration.GetSection(SlackOptions.Section));
 builder.Services.Configure<ChessBotOptions>(builder.Configuration.GetSection(ChessBotOptions.Section));
+builder.Services.AddOptions<ChessBotOptions>().PostConfigure<Microsoft.Extensions.Options.IOptions<SlackOptions>>((bot, slack) =>
+{
+    if (string.IsNullOrEmpty(bot.LinkSecret))
+    {
+        bot.LinkSecret = slack.Value.SigningSecret;
+    }
+});
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
@@ -27,6 +35,7 @@ builder.Services.AddSingleton<IDiceJudge, ClaudeDiceJudge>();
 builder.Services.AddSingleton<IDiceRoller, CryptoDiceRoller>();
 builder.Services.AddSingleton<IPhilosopher, Philosopher>();
 builder.Services.AddScoped<ChessBotService>();
+builder.Services.AddScoped<WebBoardState>();
 builder.Services.AddSingleton<WorkQueue>();
 builder.Services.AddHostedService<WorkQueueService>();
 
@@ -35,6 +44,7 @@ var app = builder.Build();
 app.MapGet("/", () => "ChessSlackBetter is running.");
 app.MapGet("/healthz", () => Results.Ok("ok"));
 app.MapSlackEndpoints();
+app.MapWebBoardEndpoints();
 
 // Slack fetches board images from here. The URL encodes the whole position, so responses can be cached forever.
 // `last` is a UCI move to highlight; `hl` is a comma-separated list of squares (used after dice rolls);

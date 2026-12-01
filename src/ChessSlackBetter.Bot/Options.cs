@@ -31,4 +31,10 @@ public sealed class ChessBotOptions
 
     /// <summary>Chance, from 0 to 1, that the bot posts a philosophical quote after a turn.</summary>
     public double QuoteChance { get; set; } = 0.01;
+
+    /// <summary>
+    /// Signs the per-player web board links (<c>/play/...</c>). Defaults to the Slack signing secret; changing it
+    /// invalidates every link handed out so far.
+    /// </summary>
+    public string LinkSecret { get; set; } = "";
 }
