@@ -721,6 +721,8 @@ public sealed partial class ChessBotService(
         {
             var gambles = dice ? $" · gambles won {s.RollsWon}/{s.RollsTaken}" : "";
             sb.AppendLine($"{rank++}. <@{s.UserId}> — *{s.Points:0.#}* pts ({s.Wins}W {s.Losses}L {s.Draws}D){gambles}");
+            sb.AppendLine($"      :white_circle: White {s.White.Wins}W {s.White.Losses}L {s.White.Draws}D · " +
+                          $":black_circle: Black {s.Black.Wins}W {s.Black.Losses}L {s.Black.Draws}D");
         }
 
         await slack.PostMessageAsync(new SlackMessage(message.ChannelId, sb.ToString(), ThreadTs: message.ThreadTs), ct);
@@ -750,15 +752,21 @@ public sealed partial class ChessBotService(
             {
                 case GameOutcome.WhiteWins:
                     white.Wins++;
+                    white.White.Wins++;
                     black.Losses++;
+                    black.Black.Losses++;
                     break;
                 case GameOutcome.BlackWins:
                     black.Wins++;
+                    black.Black.Wins++;
                     white.Losses++;
+                    white.White.Losses++;
                     break;
                 case GameOutcome.Draw:
                     white.Draws++;
+                    white.White.Draws++;
                     black.Draws++;
+                    black.Black.Draws++;
                     break;
             }
         }
@@ -947,5 +955,18 @@ public sealed partial class ChessBotService(
         public int Games => Wins + Losses + Draws;
 
         public double Points => Wins + Draws / 2.0;
+
+        public ColorRecord White { get; } = new();
+
+        public ColorRecord Black { get; } = new();
+    }
+
+    private sealed class ColorRecord
+    {
+        public int Wins { get; set; }
+
+        public int Losses { get; set; }
+
+        public int Draws { get; set; }
     }
 }

@@ -300,6 +300,8 @@ public class ChessBotServiceTests
         var board = _slack.Posted[^1].Text;
         Assert.True(board.IndexOf(Alice, StringComparison.Ordinal) < board.IndexOf(Bob, StringComparison.Ordinal));
         Assert.Contains("*1.5* pts", board);
+        Assert.Contains(":white_circle: White 1W 0L 1D · :black_circle: Black 0W 0L 0D", board);
+        Assert.Contains(":white_circle: White 0W 0L 0D · :black_circle: Black 0W 1L 1D", board);
     }
 
     [Fact]
