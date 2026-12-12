@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The URL is this player's key: never send it to the CDN or anywhere else. -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>ChessBetterBot board</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.brown.css">
+  <link rel="stylesheet" id="theme" href="">
+  <style>
+    :root {
+      --bg: #f6f5f2;
+      --panel: #ffffff;
+      --text: #22201c;
+      --muted: #6b665d;
+      --line: #e2ded6;
+      --accent: #2f7d4f;
+      --accent-soft: #e2f1e7;
+      --danger: #b3261e;
+      --danger-soft: #fbe9e7;
+      --current: #f1d58a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1a18;
+        --panel: #262421;
+        --text: #ece9e2;
+        --muted: #a39d92;
+        --line: #3a3733;
+        --accent: #6cc28f;
+        --accent-soft: #23382b;
+        --danger: #f08b82;
+        --danger-soft: #3d2321;
+        --current: #6b5a26;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      /* The board's size comes from the page width (not its content), so chessground can measure it reliably. */
+      container-type: inline-size;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      --board: min(600px, 100cqw - 32px);
+      display: grid;
+      grid-template-columns: var(--board) minmax(220px, 300px);
+      gap: 24px;
+      justify-content: center;
+      padding: 24px 16px 40px;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: var(--board); }
+    }
+    h1 { font-size: 18px; margin: 0; }
+    .players { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 0; }
+    .player { display: flex; align-items: center; gap: 8px; }
+    .player img { width: 24px; height: 24px; flex: none; }
+    .player.to-move { font-weight: 600; }
+    .you { font-size: 12px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; }
+    .status { margin: 12px 0; padding: 8px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+    .status.your-turn { background: var(--accent-soft); border-color: var(--accent); }
+    .board-area { position: relative; }
+    #board { width: var(--board); height: var(--board); }
+    /* Always takes its space (just hidden) so nothing below it jumps when it appears. */
+    .history-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      visibility: hidden;
+      margin-top: 10px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px dashed var(--muted);
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .history-banner.shown { visibility: visible; }
+    .controls { display: flex; gap: 6px; margin-top: 12px; }
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--muted); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    .controls button { flex: 1; font-size: 18px; padding: 6px 0; }
+    .link-button { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; }
+    .error {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .error.shown { display: block; }
+    aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 8px; }
+    #moves {
+      display: grid;
+      grid-template-columns: 2.5em 1fr 1fr;
+      gap: 2px 4px;
+      max-height: 420px;
+      overflow-y: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 900px) { #moves { max-height: 240px; } }
+    #moves .num { color: var(--muted); text-align: right; padding: 3px 4px 3px 0; }
+    #moves button { border: none; text-align: left; padding: 3px 6px; border-radius: 4px; background: none; }
+    #moves button:hover { background: var(--line); }
+    #moves button.current { background: var(--current); }
+    .empty { color: var(--muted); }
+    .note { color: var(--muted); font-size: 14px; }
+    a { color: var(--accent); }
+    .hint { color: var(--muted); font-size: 13px; }
+    .promotion {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 20;
+    }
+    .promotion.shown { display: flex; }
+    .promotion .choices { display: flex; gap: 8px; background: var(--panel); padding: 12px; border-radius: 12px; }
+    .promotion button { width: 72px; height: 72px; padding: 6px; }
+    .promotion img { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+<main>
+  <section>
+    <h1 id="title">Loading…</h1>
+    <div class="players">
+      <div class="player" id="white-row"><img id="white-icon" alt="White"><span id="white-name"></span></div>
+      <div class="player" id="black-row"><img id="black-icon" alt="Black"><span id="black-name"></span></div>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite">Loading the game…</div>
+    <div class="board-area">
+      <div id="board"></div>
+      <div class="promotion" id="promotion" role="dialog" aria-label="Choose a promotion piece">
+        <div class="choices" id="promotion-choices"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="first" title="Start (Home)" aria-label="Start">⏮</button>
+      <button id="prev" title="Back (←)" aria-label="Back">◀</button>
+      <button id="next" title="Forward (→)" aria-label="Forward">▶</button>
+      <button id="last" title="Current position (End)" aria-label="Current position">⏭</button>
+      <button id="flip" title="Flip board (F)" aria-label="Flip board">⇅</button>
+    </div>
+    <div class="history-banner" id="history-banner">
+      <span id="history-text"></span>
+      <button class="link-button" id="back-to-live">Back to the current position</button>
+    </div>
+    <div class="error" id="error" role="alert"></div>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Moves</h2>
+      <div id="moves"><span class="empty">No moves yet.</span></div>
+    </div>
+    <div class="panel">
+      <p class="note" id="note" hidden></p>
+      <p class="hint">Drag or click pieces to move. Step through the game with ← → (Home / End), flip with F.</p>
+      <p class="hint" id="thread-link" hidden><a target="_blank" rel="noopener noreferrer">Open the Slack thread</a></p>
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+  import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.2.1/+esm';
+
+  const base = location.pathname.replace(/\/+$/, '');
+  const $ = id => document.getElementById(id);
+
+  let state = null;     // the last WebBoardView from the server
+  let view = 0;         // the ply being shown
+  let flipped = false;
+  let pending = false;  // a move is on its way to the server
+  let pollTimer = null;
+
+  const cg = Chessground($('board'), {
+    movable: { free: false, showDests: true, events: { after: onMove } },
+    premovable: { enabled: false },
+    draggable: { showGhost: true },
+    animation: { duration: 180 },
+  });
+  // Chessground measures the board once; re-measure whenever its size settles or changes.
+  new ResizeObserver(() => cg.redrawAll()).observe($('board'));
+
+  const last = () => state.plies.length - 1;
+  const isLive = () => state && view === last();
+  const turnOf = fen => (fen.split(' ')[1] === 'b' ? 'black' : 'white');
+
+  async function load() {
+    try {
+      const url = base + '/state' + (state ? '?v=' + encodeURIComponent(state.version) : '');
+      const response = await fetch(url, { cache: 'no-store' });
+      if (response.status === 204) return;
+      if (!response.ok) {
+        showError(response.status === 404 ? "This game can't be found. Ask the bot for a new link." : 'Could not load the game.');
+        return;
+      }
+
+      const next = await response.json();
+      const followLive = !state || isLive();
+      state = next;
+      view = followLive ? last() : Math.min(view, last());
+      pending = false;
+      render();
+    } catch {
+      // Network blip: the next poll tries again.
+    }
+  }
+
+  function render() {
+    const ply = state.plies[view];
+    const turn = turnOf(ply.fen);
+    const live = isLive();
+    const canMove = live && state.yourTurn && !pending;
+
+    document.title = `${state.white} vs ${state.black} · ${state.title}`;
+    $('title').textContent = state.title;
+    $('white-name').textContent = state.white;
+    $('black-name').textContent = state.black;
+    for (const colour of ['white', 'black']) {
+      const row = $(`${colour}-row`);
+      row.classList.toggle('to-move', !state.over && live && turn === colour);
+      row.querySelector('.you')?.remove();
+      if (state.you === colour) {
+        const tag = document.createElement('span');
+        tag.className = 'you';
+        tag.textContent = 'you';
+        row.append(tag);
+      }
+    }
+
+    const theme = $('theme');
+    const css = `../web/board.css?theme=${encodeURIComponent(state.theme)}&pieces=${encodeURIComponent(state.pieces)}`;
+    if (theme.getAttribute('href') !== css) {
+      theme.onload = () => cg.redrawAll();
+      theme.setAttribute('href', css);
+    }
+    for (const colour of ['white', 'black']) {
+      $(`${colour}-icon`).src = `../web/pieces/${state.pieces}/${colour[0]}K.svg`;
+    }
+
+    $('status').textContent = pending ? 'Sending your move…' : state.status;
+    $('status').classList.toggle('your-turn', canMove);
+
+    cg.set({
+      fen: ply.fen.split(' ')[0],
+      orientation: orientation(),
+      turnColor: turn,
+      check: ply.check,
+      lastMove: ply.highlight.length ? ply.highlight : undefined,
+      selected: undefined,
+      movable: canMove
+        ? { color: state.you, dests: new Map(Object.entries(state.dests ?? {})) }
+        : { color: undefined, dests: new Map() },
+    });
+
+    $('first').disabled = $('prev').disabled = view === 0;
+    $('next').disabled = $('last').disabled = live;
+    $('history-banner').classList.toggle('shown', !live);
+    $('history-text').textContent = view === 0 ? 'Viewing the starting position' : `Viewing after ${label(view)}`;
+
+    renderMoves();
+
+    $('note').hidden = !state.note;
+    $('note').textContent = state.note ?? '';
+    if (state.threadUrl) {
+      $('thread-link').hidden = false;
+      $('thread-link').querySelector('a').href = state.threadUrl;
+    }
+
+    schedulePoll();
+  }
+
+  function orientation() {
+    const own = state.you ?? 'white';
+    return flipped ? (own === 'white' ? 'black' : 'white') : own;
+  }
+
+  const label = i => `${Math.ceil(i / 2)}${i % 2 === 1 ? '.' : '…'} ${state.plies[i].san}`;
+
+  function renderMoves() {
+    const list = $('moves');
+    list.replaceChildren();
+    if (state.plies.length === 1) {
+      const empty = document.createElement('span');
+      empty.className = 'empty';
+      empty.textContent = 'No moves yet.';
+      list.append(empty);
+      return;
+    }
+
+    for (let i = 1; i < state.plies.length; i += 2) {
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = `${Math.ceil(i / 2)}.`;
+      list.append(num, moveButton(i));
+      list.append(i + 1 < state.plies.length ? moveButton(i + 1) : document.createElement('span'));
+    }
+
+    list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveButton(i) {
+    const button = document.createElement('button');
+    button.textContent = state.plies[i].san;
+    button.classList.toggle('current', i === view);
+    button.addEventListener('click', () => go(i));
+    return button;
+  }
+
+  function go(i) {
+    if (!state) return;
+    view = Math.max(0, Math.min(last(), i));
+    hideError();
+    render();
+  }
+
+  async function onMove(orig, dest) {
+    const key = orig + dest;
+    let uci = state.castles?.[key] ?? key;
+    if (state.promotions?.includes(key)) {
+      const piece = await choosePromotion();
+      if (!piece) {
+        render();
+        return;
+      }
+      uci += piece;
+    }
+
+    pending = true;
+    hideError();
+    render();
+    try {
+      const response = await fetch(base + '/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uci, ply: last() }),
+      });
+      const result = await response.json();
+      if (result.error) {
+        pending = false;
+        showError(result.error);
+        render();
+        return;
+      }
+
+      // Show the position at once; the next poll brings the move list, status and, later, the reply.
+      cg.set({ fen: result.fen.split(' ')[0], turnColor: turnOf(result.fen), movable: { color: undefined, dests: new Map() } });
+      $('status').textContent = 'Move sent. Waiting for the bot…';
+      pollSoon();
+    } catch {
+      pending = false;
+      showError("Couldn't reach the bot. Check your connection and try again.");
+      render();
+    }
+  }
+
+  function choosePromotion() {
+    return new Promise(resolve => {
+      const colour = state.you === 'black' ? 'b' : 'w';
+      const choices = $('promotion-choices');
+      choices.replaceChildren();
+      for (const [letter, name] of [['q', 'Queen'], ['r', 'Rook'], ['b', 'Bishop'], ['n', 'Knight']]) {
+        const button = document.createElement('button');
+        button.title = name;
+        const img = document.createElement('img');
+        img.alt = name;
+        img.src = `../web/pieces/${state.pieces}/${colour}${letter.toUpperCase()}.svg`;
+        button.append(img);
+        button.addEventListener('click', () => close(letter));
+        choices.append(button);
+      }
+
+      const overlay = $('promotion');
+      const close = value => {
+        overlay.classList.remove('shown');
+        overlay.onclick = null;
+        resolve(value);
+      };
+      overlay.onclick = e => { if (e.target === overlay) close(null); };
+      overlay.classList.add('shown');
+    });
+  }
+
+  function showError(text) {
+    $('error').textContent = text;
+    $('error').classList.add('shown');
+  }
+
+  function hideError() {
+    $('error').classList.remove('shown');
+  }
+
+  // Poll while the game is going and the tab is visible; quicker right after a move.
+  function schedulePoll(delay) {
+    clearTimeout(pollTimer);
+    if (state?.over || document.hidden) return;
+    pollTimer = setTimeout(async () => { await load(); schedulePoll(); }, delay ?? (state?.yourTurn ? 5000 : 2500));
+  }
+
+  function pollSoon() {
+    schedulePoll(700);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+  $('first').addEventListener('click', () => go(0));
+  $('prev').addEventListener('click', () => go(view - 1));
+  $('next').addEventListener('click', () => go(view + 1));
+  $('last').addEventListener('click', () => go(last()));
+  $('back-to-live').addEventListener('click', () => go(last()));
+  $('flip').addEventListener('click', () => { flipped = !flipped; if (state) render(); });
+
+  document.addEventListener('keydown', e => {
+    if (!state || e.altKey || e.ctrlKey || e.metaKey || $('promotion').classList.contains('shown')) return;
+    const actions = {
+      ArrowLeft: () => go(view - 1),
+      ArrowRight: () => go(view + 1),
+      ArrowUp: () => go(0),
+      ArrowDown: () => go(last()),
+      Home: () => go(0),
+      End: () => go(last()),
+      f: () => $('flip').click(),
+    };
+    if (actions[e.key]) {
+      e.preventDefault();
+      actions[e.key]();
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

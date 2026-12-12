@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Rendering\Pieces\**\*.svg" />
+    <EmbeddedResource Include="Web\board.html" />
   </ItemGroup>
 
   <PropertyGroup>

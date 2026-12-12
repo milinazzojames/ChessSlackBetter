@@ -42,6 +42,14 @@ public sealed class FakeSlackApi : ISlackApi
         return Task.CompletedTask;
     }
 
+    public List<(string Channel, string User, string? ThreadTs, string Text, JsonArray? Blocks)> Ephemeral { get; } = [];
+
+    public Task PostEphemeralAsync(string channel, string user, string? threadTs, string text, JsonArray? blocks, CancellationToken ct = default)
+    {
+        Ephemeral.Add((channel, user, threadTs, text, blocks));
+        return Task.CompletedTask;
+    }
+
     public Task<string> GetBotUserIdAsync(CancellationToken ct = default) => Task.FromResult(BotId);
 
     public Task<string?> GetPermalinkAsync(string channel, string ts, CancellationToken ct = default) =>

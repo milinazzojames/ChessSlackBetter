@@ -5,6 +5,7 @@ Play chess against other people in Slack threads. A C# / .NET 10 rebuild of
 
 - `@ChessBetterBot challenge @someone` posts a challenge card; each game gets its own thread
 - Board images after every move (from the mover's point of view), with last move and check highlighted
+- An [interactive web board](#web-board): drag and drop to move, step back and forth through the game
 - Moves in long (`e2e4`, `e1g1`, `c7c8q`) or standard notation (`e4`, `Nf3`, `O-O`, `exd8=Q`)
 - Type moves in the thread without mentioning the bot, if you like
 - Turn notifications, resign / draw offers / abort (buttons or commands)
@@ -33,6 +34,22 @@ Play chess against other people in Slack threads. A C# / .NET 10 rebuild of
 | Anywhere | `@ChessBetterBot theme [brown\|blue\|green\|purple\|grey\|pink\|bolt]` | Show or set your board colours, used for the board on your turn |
 | Anywhere | `@ChessBetterBot pieces [cburnett\|chessnut\|fantasy\|rhosgfx\|bolt]` | Show or set your piece set, used for the board on your turn |
 | Anywhere | `@ChessBetterBot help` | Help |
+
+## Web board
+
+Press **Open board** under any board (or **Replay** under a finished game) and the bot sends you a private link to a
+board in your browser:
+
+- Drag or click pieces to move; legal moves are shown. Castle by dragging the king two squares or onto its rook
+- Step back and forth through the game with the arrows, the move list, or ← → / Home / End. Flip with F
+- Keep the tab open: it follows the game as your opponent moves, and every move still shows up in the Slack thread
+- Your board uses your `theme` and `pieces`
+- Works for normal chess, Chess960 and ChessDiceRoll (gambles and riddle answers still go in the thread).
+  Not for three-player games yet
+
+Each player's link is signed for them and moves for them, so it's sent as a message only they can see. Anyone else
+who presses the button gets a watch-only link. Links don't expire; changing `ChessBot:LinkSecret` revokes them all.
+The page loads [chessground](https://github.com/lichess-org/chessground) (lichess's board, GPL-3.0) from jsDelivr.
 
 ## ChessDiceRoll
 
@@ -197,6 +214,7 @@ docker run -p 8080:8080 -v chessbot-data:/data \
 | `ChessBot:AllowMovesWithoutMention` | `true` | Accept bare moves like `e4` from players in a game thread |
 | `ChessBot:ImportFinishedGamesToLichess` | `true` | Import finished games to lichess.org for an analysis link |
 | `ChessBot:QuoteChance` | `0.01` | Chance after each turn that the bot posts a deep quote in a random language (`0` turns it off) |
+| `ChessBot:LinkSecret` | Slack signing secret | Signs web board links; change it to revoke every link handed out |
 | `Anthropic:ApiKey` | | Claude API key for the ChessDiceRoll referee |
 | `Anthropic:Model` | `claude-opus-5-5` | Model used to read dice gambles |
 
