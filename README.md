@@ -12,7 +12,10 @@ Play chess against other people in Slack threads. A C# / .NET 10 rebuild of
 - Finished games are imported to lichess for computer analysis; PGN export any time
 - `@ChessBetterBot stats`, `@ChessBetterBot leaderboard`, `@ChessBetterBot games`
 - Now and then (1 turn in 100, in every mode) the bot posts a deep quote in a random language, untranslated, sometimes fitting
-  the position. Claude writes it when an API key is set; otherwise it picks from a short built-in list
+  the position. Claude writes it when an API key is set; otherwise it picks from a short built-in list.
+  With an API key, half of these are a chess meme, GIF or picture instead: Claude searches the web for one that loosely
+  fits the game and writes a caption, code checks the image really loads, and it's posted in the thread when found
+  (a quote if nothing turns up)
 
 ## Commands
 
@@ -197,6 +200,7 @@ docker run -p 8080:8080 -v chessbot-data:/data \
 | `ChessBot:AllowMovesWithoutMention` | `true` | Accept bare moves like `e4` from players in a game thread |
 | `ChessBot:ImportFinishedGamesToLichess` | `true` | Import finished games to lichess.org for an analysis link |
 | `ChessBot:QuoteChance` | `0.01` | Chance after each turn that the bot posts a deep quote in a random language (`0` turns it off) |
+| `ChessBot:MemeShare` | `0.5` | Of those posts, the share that are a chess meme or GIF from the web instead (`0` for quotes only, `1` for memes only) |
 | `Anthropic:ApiKey` | | Claude API key for the ChessDiceRoll referee |
 | `Anthropic:Model` | `claude-opus-5-5` | Model used to read dice gambles |
 

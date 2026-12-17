@@ -100,6 +100,28 @@ public static partial class Messages
             ? $"> _{quote.Language}_"
             : $"> — {quote.Attribution} · _{quote.Language}_");
 
+    /// <summary>A meme or picture from the web, with Claude's caption as the image title and a link to where it came from.</summary>
+    public static SlackContent Meme(Quotes.Meme meme)
+    {
+        var caption = meme.Caption.Length <= 1900 ? meme.Caption : meme.Caption[..1900];
+        var blocks = new JsonArray
+        {
+            new JsonObject
+            {
+                ["type"] = "image",
+                ["image_url"] = meme.ImageUrl,
+                ["alt_text"] = meme.AltText,
+                ["title"] = new JsonObject { ["type"] = "plain_text", ["text"] = $":frame_with_picture: {caption}", ["emoji"] = true },
+            },
+        };
+        if (meme.SourceUrl is not null)
+        {
+            blocks.Add(Context($"<{meme.SourceUrl}|source>"));
+        }
+
+        return new SlackContent($":frame_with_picture: {caption}", blocks);
+    }
+
     public static SlackContent ChallengeCard(
         string challengerId, string opponentId, string whiteId, GameMode mode = GameMode.Standard, int? chess960Number = null)
     {

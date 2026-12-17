@@ -24,8 +24,16 @@ public sealed class FakeSlackApi : ISlackApi
 
     public List<(string Channel, string User, string? ThreadTs, string Text)> Replies { get; } = [];
 
+    /// <summary>When set, messages it matches fail as Slack would fail them, e.g. an image it can't download.</summary>
+    public Func<SlackMessage, bool>? Reject { get; set; }
+
     public Task<string> PostMessageAsync(SlackMessage message, CancellationToken ct = default)
     {
+        if (Reject?.Invoke(message) == true)
+        {
+            throw new SlackApiException("chat.postMessage", "invalid_blocks");
+        }
+
         Posted.Add(message);
         return Task.FromResult(NextTs());
     }
@@ -181,11 +189,25 @@ public sealed class FakeDiceRoller : IDiceRoller
 /// <summary>Stays quiet unless a test sets <see cref="Next"/>, so quotes never turn up in other tests.</summary>
 public sealed class FakePhilosopher : IPhilosopher
 {
-    public Quote? Next { get; set; }
+    public Musing? Next { get; set; }
 
     public List<string> Situations { get; } = [];
 
-    public Task<Quote?> MaybeQuoteAsync(string situation, CancellationToken ct = default)
+    public Task<Musing?> MaybeMuseAsync(string situation, CancellationToken ct = default)
+    {
+        Situations.Add(situation);
+        return Task.FromResult(Next);
+    }
+}
+
+/// <summary>Returns <see cref="Next"/> and records each situation it was asked about.</summary>
+public sealed class FakeMemeFinder : IMemeFinder
+{
+    public Meme? Next { get; set; }
+
+    public List<string> Situations { get; } = [];
+
+    public Task<Meme?> FindAsync(string situation, CancellationToken ct = default)
     {
         Situations.Add(situation);
         return Task.FromResult(Next);
