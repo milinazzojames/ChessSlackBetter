@@ -816,9 +816,54 @@ public sealed partial class ChessBotService(
 
     private async Task PostQuoteAsync(string channelId, string threadTs, string situation, CancellationToken ct)
     {
-        if (await philosopher.MaybeQuoteAsync(situation, ct) is { } quote)
+        switch (await philosopher.MaybeMuseAsync(situation, ct))
         {
-            await slack.PostMessageAsync(new SlackMessage(channelId, Messages.Quote(quote), ThreadTs: threadTs), ct);
+            case PendingMusing pending:
+                // Work items run one at a time, so a slow web search would hold up every game. Post it when it's
+                // found instead; it may land after the next move, which is fine.
+                _ = PostWhenFoundAsync(pending, channelId, threadTs);
+                break;
+            case { } musing:
+                await PostMusingAsync(musing, channelId, threadTs, ct);
+                break;
+        }
+    }
+
+    private async Task PostWhenFoundAsync(PendingMusing pending, string channelId, string threadTs)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            await PostMusingAsync(await pending.FindAsync(timeout.Token), channelId, threadTs, timeout.Token);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Couldn't post a meme or quote");
+        }
+    }
+
+    private async Task PostMusingAsync(Musing musing, string channelId, string threadTs, CancellationToken ct)
+    {
+        switch (musing)
+        {
+            case Quote quote:
+                await slack.PostMessageAsync(new SlackMessage(channelId, Messages.Quote(quote), ThreadTs: threadTs), ct);
+                break;
+            case Meme meme:
+                try
+                {
+                    var content = Messages.Meme(meme);
+                    await slack.PostMessageAsync(new SlackMessage(channelId, content.Text, content.Blocks, threadTs), ct);
+                }
+                catch (SlackApiException e)
+                {
+                    // Slack rejects the whole message if it can't load the image; post a stored quote instead.
+                    logger.LogWarning(e, "Slack wouldn't show meme {Url}", meme.ImageUrl);
+                    var quote = Philosopher.Fallback[Random.Shared.Next(Philosopher.Fallback.Count)];
+                    await slack.PostMessageAsync(new SlackMessage(channelId, Messages.Quote(quote), ThreadTs: threadTs), ct);
+                }
+
+                break;
         }
     }
 

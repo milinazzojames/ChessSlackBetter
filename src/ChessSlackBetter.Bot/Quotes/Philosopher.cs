@@ -6,22 +6,35 @@ using Microsoft.Extensions.Options;
 
 namespace ChessSlackBetter.Bot.Quotes;
 
+/// <summary>Something the bot posts now and then after a turn: a <see cref="Quote"/> or a <see cref="Meme"/>.</summary>
+public abstract record Musing;
+
 /// <summary>A quote in its original language.</summary>
-public sealed record Quote(string Text, string Language, string Attribution);
+public sealed record Quote(string Text, string Language, string Attribution) : Musing;
+
+/// <summary>
+/// A musing that takes a while to find (a meme from the web). Post it when it's ready rather than holding up the
+/// game; it always ends in a <see cref="Meme"/> or, failing that, a <see cref="Quote"/>.
+/// </summary>
+public sealed record PendingMusing(Func<CancellationToken, Task<Musing>> FindAsync) : Musing;
 
 public interface IPhilosopher
 {
     /// <summary>
-    /// Now and then (see <see cref="ChessBotOptions.QuoteChance"/>) returns a quote to post after a turn; usually null.
-    /// <paramref name="situation"/> describes the game so the quote can, but needn't, fit the position.
+    /// Now and then (see <see cref="ChessBotOptions.QuoteChance"/>) returns a quote or meme to post after a turn;
+    /// usually null. <paramref name="situation"/> describes the game so it can, but needn't, fit the position.
     /// </summary>
-    Task<Quote?> MaybeQuoteAsync(string situation, CancellationToken ct = default);
+    Task<Musing?> MaybeMuseAsync(string situation, CancellationToken ct = default);
 }
 
-/// <summary>Asks Claude for a quote in a language picked here, falling back to a fixed list without an API key.</summary>
+/// <summary>
+/// Asks Claude for a quote in a language picked here, or (see <see cref="ChessBotOptions.MemeShare"/>) for a meme
+/// found on the web, falling back to a fixed list of quotes without an API key.
+/// </summary>
 public sealed class Philosopher(
     IOptions<ChessBotOptions> botOptions,
     IOptions<AnthropicOptions> anthropicOptions,
+    IMemeFinder memeFinder,
     ILogger<Philosopher> logger) : IPhilosopher
 {
     // Picked in code: asked to choose, a model favours the same few languages.
@@ -81,7 +94,7 @@ public sealed class Philosopher(
         new("Ars longa, vita brevis.", "Latin", "Hippocrates, in Latin translation"),
     ];
 
-    public async Task<Quote?> MaybeQuoteAsync(string situation, CancellationToken ct = default)
+    public async Task<Musing?> MaybeMuseAsync(string situation, CancellationToken ct = default)
     {
         if (Random.Shared.NextDouble() >= botOptions.Value.QuoteChance)
         {
@@ -93,6 +106,18 @@ public sealed class Philosopher(
             return Fallback[Random.Shared.Next(Fallback.Count)];
         }
 
+        if (Random.Shared.NextDouble() < botOptions.Value.MemeShare)
+        {
+            // Searching the web takes a while, so the caller posts this when it's ready instead of waiting for it.
+            return new PendingMusing(async token =>
+                (Musing?)await memeFinder.FindAsync(situation, token) ?? await QuoteAsync(situation, token));
+        }
+
+        return await QuoteAsync(situation, ct);
+    }
+
+    private async Task<Quote> QuoteAsync(string situation, CancellationToken ct)
+    {
         var language = Languages[Random.Shared.Next(Languages.Length)];
         try
         {

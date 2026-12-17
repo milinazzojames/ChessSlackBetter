@@ -31,4 +31,10 @@ public sealed class ChessBotOptions
 
     /// <summary>Chance, from 0 to 1, that the bot posts a philosophical quote after a turn.</summary>
     public double QuoteChance { get; set; } = 0.01;
+
+    /// <summary>
+    /// Of those posts, the share (0 to 1) that are a chess meme, GIF or picture Claude finds on the web instead of
+    /// a quote. Needs an Anthropic API key; if no image turns up, a quote is posted instead.
+    /// </summary>
+    public double MemeShare { get; set; } = 0.5;
 }

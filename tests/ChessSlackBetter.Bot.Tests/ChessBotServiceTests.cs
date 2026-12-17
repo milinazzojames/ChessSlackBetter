@@ -213,17 +213,83 @@ public class ChessBotServiceTests
     }
 
     [Fact]
+    public async Task A_meme_can_follow_a_turn()
+    {
+        var thread = await StartGame();
+        _philosopher.Next = new Meme("https://i.imgur.com/abc.gif", "When the queen goes for a walk", "A cat knocking a queen off a board", "https://imgur.com/abc");
+        await Say(Alice, "e4", thread);
+
+        var meme = _slack.Posted[^1];
+        Assert.Equal(thread, meme.ThreadTs);
+        Assert.Equal(":frame_with_picture: When the queen goes for a walk", meme.Text);
+        var image = meme.Blocks![0]!;
+        Assert.Equal("image", (string)image["type"]!);
+        Assert.Equal("https://i.imgur.com/abc.gif", (string)image["image_url"]!);
+        Assert.Equal("A cat knocking a queen off a board", (string)image["alt_text"]!);
+        Assert.Equal("<https://imgur.com/abc|source>", (string)meme.Blocks[1]!["elements"]![0]!["text"]!);
+    }
+
+    [Fact]
+    public async Task A_meme_slack_cant_show_becomes_a_stored_quote()
+    {
+        var thread = await StartGame();
+        _slack.Reject = m => m.Blocks?.ToJsonString().Contains("gone.png") == true;
+        _philosopher.Next = new Meme("https://example.com/gone.png", "Caption", "Alt", null);
+        await Say(Alice, "e4", thread);
+
+        Assert.StartsWith(":scroll:", _slack.Posted[^1].Text);
+        Assert.Equal(thread, _slack.Posted[^1].ThreadTs);
+    }
+
+    [Fact]
     public void Quotes_are_rare_and_fall_back_to_stored_ones_without_an_api_key()
     {
-        Quote? Ask(double chance) => new Philosopher(
-                Options.Create(new ChessBotOptions { QuoteChance = chance }),
+        var memes = new FakeMemeFinder { Next = new Meme("https://i.imgur.com/abc.gif", "c", "a", null) };
+        Musing? Ask(double chance) => new Philosopher(
+                Options.Create(new ChessBotOptions { QuoteChance = chance, MemeShare = 1 }),
                 Options.Create(new Dice.AnthropicOptions()),
+                memes,
                 NullLogger<Philosopher>.Instance)
-            .MaybeQuoteAsync("Chess. White just played e4.").Result;
+            .MaybeMuseAsync("Chess. White just played e4.").Result;
 
         Assert.Null(Ask(0));
-        Assert.Contains(Ask(1), Philosopher.Fallback);
+        Assert.Contains((Quote)Ask(1)!, Philosopher.Fallback);
+        Assert.Empty(memes.Situations); // memes need an API key
         Assert.Equal(0.01, new ChessBotOptions().QuoteChance);
+        Assert.Equal(0.5, new ChessBotOptions().MemeShare);
+    }
+
+    [Fact]
+    public async Task Memes_take_their_share_and_are_searched_for_later()
+    {
+        var memes = new FakeMemeFinder { Next = new Meme("https://i.imgur.com/abc.gif", "c", "a", null) };
+        var philosopher = new Philosopher(
+            Options.Create(new ChessBotOptions { QuoteChance = 1, MemeShare = 1 }),
+            Options.Create(new Dice.AnthropicOptions { ApiKey = "sk-ant-test" }),
+            memes,
+            NullLogger<Philosopher>.Instance);
+
+        var pending = Assert.IsType<PendingMusing>(await philosopher.MaybeMuseAsync("Chess. White just played e4."));
+        Assert.Empty(memes.Situations); // nothing searched until the bot asks
+        Assert.Same(memes.Next, await pending.FindAsync(CancellationToken.None));
+        Assert.Equal("Chess. White just played e4.", memes.Situations.Single());
+    }
+
+    [Fact]
+    public async Task A_meme_found_later_is_posted_to_the_game_thread()
+    {
+        var thread = await StartGame();
+        var found = new TaskCompletionSource<Musing>();
+        _philosopher.Next = new PendingMusing(_ => found.Task);
+        await Say(Alice, "e4", thread);
+        var board = _slack.Posted[^1];
+        Assert.DoesNotContain(":frame_with_picture:", board.Text); // the move didn't wait for the search
+
+        found.SetResult(new Meme("https://i.imgur.com/abc.gif", "Opening with flair", "A chess GIF", null));
+        await Task.Yield();
+        var meme = _slack.Posted[^1];
+        Assert.Equal(":frame_with_picture: Opening with flair", meme.Text);
+        Assert.Equal(thread, meme.ThreadTs);
     }
 
     [Fact]

@@ -25,6 +25,7 @@ builder.Services.AddSingleton<BoardRenderer>();
 builder.Services.Configure<AnthropicOptions>(builder.Configuration.GetSection(AnthropicOptions.Section));
 builder.Services.AddSingleton<IDiceJudge, ClaudeDiceJudge>();
 builder.Services.AddSingleton<IDiceRoller, CryptoDiceRoller>();
+builder.Services.AddHttpClient<IMemeFinder, MemeFinder>(http => http.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IPhilosopher, Philosopher>();
 builder.Services.AddScoped<ChessBotService>();
 builder.Services.AddSingleton<WorkQueue>();
